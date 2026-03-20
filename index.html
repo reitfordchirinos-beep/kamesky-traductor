@@ -5,175 +5,169 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kamesky Traductor</title>
 <style>
-  * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family: Arial, sans-serif; background: #fff; }
-  #loading {
-    display:flex; flex-direction:column; align-items:center;
-    justify-content:center; height:100vh; color:#1a3e6e;
-  }
-  #loading .spinner {
-    width:40px; height:40px; border:4px solid #ddd;
-    border-top:4px solid #1a3e6e; border-radius:50%;
-    animation: spin 0.8s linear infinite; margin-bottom:16px;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  #loading p { font-size:14px; color:#555; }
-  #content { padding:20px; display:none; }
-  #error {
-    display:none; padding:30px; text-align:center;
-    color:#c0392b; font-size:14px;
-  }
-  #error a { color:#1a3e6e; }
-  .translated-content { line-height:1.7; font-size:14px; color:#222; }
-  .translated-content h1 { font-size:22px; color:#1a3e6e; margin-bottom:12px; }
-  .translated-content h2 { font-size:18px; color:#1a3e6e; margin:16px 0 8px; }
-  .translated-content h3 { font-size:15px; color:#333; margin:12px 0 6px; }
-  .translated-content p  { margin-bottom:10px; }
-  .translated-content ul { padding-left:20px; margin-bottom:10px; }
-  .translated-content li { margin-bottom:4px; }
-  .translated-content img { max-width:100%; border-radius:6px; margin:10px 0; }
-  .header-bar {
-    background:#1a3e6e; color:#fff; padding:8px 16px;
-    font-size:12px; display:flex; align-items:center;
-    justify-content:space-between; position:sticky; top:0; z-index:99;
-  }
-  .header-bar a { color:#aac4e8; font-size:11px; text-decoration:none; }
-  .lang-badge {
-    background:#2e75b6; color:#fff; padding:2px 8px;
-    border-radius:10px; font-size:11px;
-  }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: Arial, sans-serif; background:#fff; }
+#loading { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; color:#1a3e6e; }
+.spinner { width:40px; height:40px; border:4px solid #ddd; border-top:4px solid #1a3e6e; border-radius:50%; animation:spin 0.8s linear infinite; margin-bottom:16px; }
+@keyframes spin { to { transform:rotate(360deg); } }
+#loading p { font-size:14px; color:#555; }
+#content { display:none; }
+#error { display:none; padding:30px; text-align:center; color:#c0392b; font-size:14px; }
+#error a { color:#1a3e6e; }
+.header-bar { background:#1a3e6e; color:#fff; padding:8px 16px; font-size:12px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:99; }
+.header-bar a { color:#aac4e8; font-size:11px; text-decoration:none; }
+.lang-badge { background:#2e75b6; color:#fff; padding:2px 8px; border-radius:10px; font-size:11px; margin-left:6px; }
+.product-wrap { padding:20px; }
+.product-wrap h1 { font-size:20px; color:#1a3e6e; margin-bottom:10px; }
+.product-wrap h2 { font-size:15px; color:#333; margin:14px 0 6px; }
+.product-wrap p  { font-size:13px; line-height:1.7; color:#444; margin-bottom:8px; }
+.product-wrap ul { padding-left:18px; margin-bottom:8px; }
+.product-wrap li { font-size:13px; line-height:1.7; color:#444; margin-bottom:3px; }
+.product-img { max-width:260px; border-radius:6px; border:1px solid #eee; margin-bottom:14px; }
+.price-tag { font-size:16px; font-weight:bold; color:#c0392b; margin:10px 0 14px; }
+.footer-note { margin-top:20px; padding:10px 14px; background:#f0f7ff; border-radius:6px; font-size:11px; color:#666; border-left:3px solid #2e75b6; }
+.footer-note a { color:#1a3e6e; }
 </style>
 </head>
 <body>
 
 <div id="loading">
   <div class="spinner"></div>
-  <p>Traduciendo contenido...</p>
+  <p id="load-msg">Obteniendo contenido...</p>
 </div>
 
 <div id="error">
-  <p>&#9888; No se pudo traducir el contenido.</p>
-  <p style="margin-top:8px;">
-    <a id="direct-link" href="#" target="_blank">Ver página original en español &#8599;</a>
-  </p>
+  <p>No se pudo obtener el contenido.</p>
+  <p style="margin-top:8px;"><a id="direct-link" href="#">Ver pagina original en Espanol</a></p>
 </div>
 
 <div id="content"></div>
 
 <script>
-const params = new URLSearchParams(window.location.search);
-const targetUrl = params.get('url') || '';
-const lang      = params.get('lang') || 'en';
+var params    = new URLSearchParams(window.location.search);
+var targetUrl = params.get('url') || '';
+var lang      = params.get('lang') || 'es';
 
-const LANG_NAMES = {
-  en:'English', fr:'Français', pt:'Português', it:'Italiano',
-  de:'Deutsch', 'zh-CN':'中文', ja:'日本語', ru:'Русский',
-  ar:'العربية', ko:'한국어', nl:'Nederlands', pl:'Polski'
+var LANG_NAMES = {
+  es:'Espanol', en:'English', fr:'Francais', pt:'Portugues',
+  it:'Italiano', de:'Deutsch', zh:'Chino', ja:'Japones',
+  ru:'Ruso', ar:'Arabe', ko:'Coreano', nl:'Nederlands', pl:'Polski'
 };
 
 document.getElementById('direct-link').href = targetUrl;
 
-async function translateText(text, toLang) {
-  if (!text || text.trim() === '') return text;
-  try {
-    const res = await fetch(
-      'https://api.mymemory.translated.net/get?q=' +
-      encodeURIComponent(text.substring(0, 500)) +
-      '&langpair=es|' + toLang
-    );
-    const data = await res.json();
-    if (data.responseStatus === 200) {
-      return data.responseData.translatedText;
-    }
-  } catch(e) {}
-  return text;
+function fetchWithCors(url, callback) {
+  var proxy = 'https://corsproxy.io/?' + encodeURIComponent(url);
+  fetch(proxy)
+    .then(function(r) { return r.text(); })
+    .then(function(t) { callback(null, t); })
+    .catch(function() {
+      var proxy2 = 'https://api.allorigins.win/get?url=' + encodeURIComponent(url);
+      fetch(proxy2)
+        .then(function(r) { return r.json(); })
+        .then(function(j) { callback(null, j.contents || ''); })
+        .catch(function(e) { callback(e, null); });
+    });
 }
 
-async function fetchAndTranslate() {
-  if (!targetUrl) {
-    document.getElementById('loading').style.display = 'none';
-    document.getElementById('error').style.display = 'block';
-    return;
+function translateText(text, toLang, callback) {
+  if (!text || toLang === 'es') { callback(text); return; }
+  var chunk = text.substring(0, 450);
+  var apiUrl = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(chunk) + '&langpair=es|' + toLang;
+  fetch(apiUrl)
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.responseStatus === 200) callback(d.responseData.translatedText);
+      else callback(text);
+    })
+    .catch(function() { callback(text); });
+}
+
+function extractContent(html) {
+  var parser = new DOMParser();
+  var doc = parser.parseFromString(html, 'text/html');
+
+  var h1 = doc.querySelector('h1');
+  var title = h1 ? h1.textContent.trim() : (doc.title || 'Producto');
+
+  var imgEl = doc.querySelector('.woocommerce-product-gallery__image img, .wp-post-image, .product img');
+  var imgSrc = imgEl ? (imgEl.getAttribute('data-src') || imgEl.getAttribute('src') || '') : '';
+
+  var shortEl = doc.querySelector('.woocommerce-product-details__short-description, .short-description');
+  var shortText = shortEl ? shortEl.textContent.trim().substring(0, 500) : '';
+
+  var longEl = doc.querySelector('.woocommerce-Tabs-panel--description, .entry-content');
+  var longText = longEl ? longEl.textContent.trim().substring(0, 600) : '';
+
+  var priceEl = doc.querySelector('.woocommerce-Price-amount, .price');
+  var price = priceEl ? priceEl.textContent.trim() : '';
+
+  return { title: title, imgSrc: imgSrc, shortText: shortText, longText: longText, price: price };
+}
+
+function buildPage(data, lang) {
+  var langName = LANG_NAMES[lang] || lang.toUpperCase();
+  var html = '';
+  html += '<div class="header-bar">';
+  html += '<span>KAMESKY <span class="lang-badge">' + langName + '</span></span>';
+  html += '<a href="' + targetUrl + '" target="_blank">Original en Espanol</a>';
+  html += '</div>';
+  html += '<div class="product-wrap">';
+  if (data.imgSrc && data.imgSrc.indexOf('http') === 0) {
+    html += '<img src="' + data.imgSrc + '" class="product-img" onerror="this.style.display=\'none\'">';
   }
+  html += '<h1>' + data.title + '</h1>';
+  if (data.price) html += '<div class="price-tag">' + data.price + '</div>';
+  if (data.shortText) html += '<p>' + data.shortText + '</p>';
+  if (data.longText && data.longText !== data.shortText) {
+    html += '<h2>Descripcion</h2><p>' + data.longText + '</p>';
+  }
+  html += '<div class="footer-note">Traducido via MyMemory API &nbsp;|&nbsp; <a href="' + targetUrl + '" target="_blank">Ver original en Espanol</a></div>';
+  html += '</div>';
+  return html;
+}
 
-  try {
-    // Usar allorigins como proxy CORS gratuito
-    const proxyUrl = 'https://api.allorigins.win/get?url=' + encodeURIComponent(targetUrl);
-    const res = await fetch(proxyUrl);
-    const data = await res.json();
+function showError() {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('error').style.display = 'block';
+}
 
-    if (!data.contents) throw new Error('Sin contenido');
+function showContent(html) {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('content').innerHTML = html;
+  document.getElementById('content').style.display = 'block';
+}
 
-    // Parsear HTML
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(data.contents, 'text/html');
+function main() {
+  if (!targetUrl) { showError(); return; }
 
-    // Extraer elementos importantes del producto
-    const title    = doc.querySelector('h1') ? doc.querySelector('h1').innerText : '';
-    const images   = Array.from(doc.querySelectorAll('.woocommerce-product-gallery img, .product img')).slice(0,3);
-    const desc     = doc.querySelector('.woocommerce-product-details__short-description, .entry-content, .description');
-    const price    = doc.querySelector('.price, .woocommerce-Price-amount');
+  document.getElementById('load-msg').textContent = 'Obteniendo pagina...';
 
-    // Recopilar textos para traducir
-    const titleText = title || doc.title || 'Producto';
-    const descText  = desc ? desc.innerText.substring(0, 2000) : '';
-    const priceText = price ? price.innerText : '';
+  fetchWithCors(targetUrl, function(err, rawHtml) {
+    if (err || !rawHtml) { showError(); return; }
 
-    // Traducir en paralelo
-    document.getElementById('loading').querySelector('p').textContent = 'Traduciendo... por favor espera';
-    const [transTitle, transDesc, transPrice] = await Promise.all([
-      translateText(titleText, lang),
-      translateText(descText,  lang),
-      translateText(priceText, lang),
-    ]);
+    document.getElementById('load-msg').textContent = 'Traduciendo...';
 
-    const langName = LANG_NAMES[lang] || lang;
+    var extracted = extractContent(rawHtml);
 
-    // Construir HTML traducido
-    let html = '<div class="header-bar">';
-    html += '<span>KAMESKY <span class="lang-badge">' + langName + '</span></span>';
-    html += '<a href="' + targetUrl + '" target="_blank">Ver original &#8599;</a>';
-    html += '</div>';
-    html += '<div class="translated-content" style="padding:20px;">';
-
-    // Imágenes del producto
-    if (images.length > 0) {
-      html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">';
-      images.forEach(img => {
-        const src = img.getAttribute('data-src') || img.src;
-        if (src && src.startsWith('http')) {
-          html += '<img src="' + src + '" style="max-width:200px;max-height:200px;object-fit:contain;border:1px solid #eee;border-radius:6px;">';
-        }
+    translateText(extracted.title, lang, function(tTitle) {
+      translateText(extracted.shortText, lang, function(tShort) {
+        translateText(extracted.longText, lang, function(tLong) {
+          var result = {
+            title: tTitle,
+            imgSrc: extracted.imgSrc,
+            shortText: tShort,
+            longText: tLong,
+            price: extracted.price
+          };
+          showContent(buildPage(result, lang));
+        });
       });
-      html += '</div>';
-    }
-
-    html += '<h1>' + transTitle + '</h1>';
-
-    if (transPrice) {
-      html += '<p style="font-size:16px;color:#c0392b;font-weight:bold;margin:10px 0;">' + transPrice + '</p>';
-    }
-
-    if (transDesc) {
-      html += '<div>' + transDesc.replace(/\n/g, '<br>') + '</div>';
-    }
-
-    html += '<div style="margin-top:20px;padding:12px;background:#f0f7ff;border-radius:6px;font-size:12px;color:#555;">';
-    html += '&#127760; Traducido automaticamente via MyMemory API &nbsp;|&nbsp; ';
-    html += '<a href="' + targetUrl + '" target="_blank" style="color:#1a3e6e;">Ver pagina original en Español &#8599;</a>';
-    html += '</div></div>';
-
-    document.getElementById('loading').style.display = 'none';
-    document.getElementById('content').innerHTML = html;
-    document.getElementById('content').style.display = 'block';
-
-  } catch(e) {
-    document.getElementById('loading').style.display = 'none';
-    document.getElementById('error').style.display = 'block';
-  }
+    });
+  });
 }
 
-fetchAndTranslate();
+main();
 </script>
 </body>
 </html>
